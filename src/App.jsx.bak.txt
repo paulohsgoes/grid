@@ -1,0 +1,164 @@
+import { AgGridReact } from 'ag-grid-react';
+import { ModuleRegistry, AllCommunityModule, themeQuartz } from 'ag-grid-community';
+import { useState, useRef, useMemo } from 'react';
+
+// 1. Registro obrigatório de módulos v33+
+ModuleRegistry.registerModules([AllCommunityModule]);
+
+function App() {
+
+  const gridRef = useRef()
+
+  // Dados iniciais (no próximo passo virão do FastAPI via GET)
+  const [rowData, setRowData] = useState([
+    { id: 1, make: "Tesla", model: "Model Y", price: 64950, electric: true },
+    { id: 2, make: "Ford", model: "F-Series", price: 33850, electric: false},
+    { id: 3, make: "Toyota", model: "Corolla", price: 29600, electric: false},
+  ]);
+
+  // Controle de visibiliddde das colunas
+  const [colunasVisiveis, setColunasVisiveis] = useState({
+    id: true,
+    make: true,
+    model: true,
+    price: true,
+    electric: true,
+  });
+
+  // 2. Definição das colunas (com tipos nativos da v36 para editores e filtros automáticos)
+  const columnDefs = useMemo(() => [
+    {
+      field: 'id',
+      headerName: 'ID',
+      width: 80,
+      editable: false, // ID não deve ser editável
+      filter: 'agNumberColumnFilter'
+    },
+    {
+      field: 'make',
+      headerName: 'Marca',
+      // Editor estilo dropdown (lista suspensa igual ao Excel)
+      cellEditor: 'agSelectCellEditor',
+      cellEditorParams: {
+        values: ['Tesla', 'Ford', 'Toyota', 'BYD', 'Volkswagen'],
+      },
+    },
+    {
+      field: 'model',
+      headerName: 'Modelo'
+    },
+    {
+      field: 'price',
+      headerName: 'Preço (R$)',
+      cellDataType: 'number', // Ativa automaticamente filtro numérico e teclado numérico
+      valueFormatter: (params) =>
+        params.value != null ? `R$ ${params.value.toLocaleString('pt-BR')}` : '',
+    },
+    {
+      field: 'electric',
+      headerName: 'Elétrico',
+      cellDataType: 'boolean', // Renderiza checkbox nativo para edição e filtro booleano
+      width: 120,
+    },
+  ], []);
+
+  // 3. Configurações padrão aplicadas a TODAS as colunas (Edição + filtros estilo Excel)
+  const defaultColDef = useMemo(() => ({
+    flex: 1,
+    minWidth: 120,
+    sortable: true,
+    resizable: true,
+    editable: true, // Duplo click ou ENTER para editar
+    filter: true,   // Ativa ícone de filtro no cabeçalho
+    floatingFilter: true // Cria a barra de busca rápida logo abaixo do título
+  }), []);
+
+  // 4. Evento disparado ao terminar a edição de qualquer célula
+  const aoEditarCelula = (event) => {
+    console.log('Célula editada:', {
+      id: event.data.id,
+      campo: event.colDef.field,
+      valorAntigo: event.oldValue,
+      valorNovo: event.newValue,
+      linhaCompleta: event.data,
+    });
+    // FUTURO FASTAPI: Aqui entrará o fetch (..., { método: 'PUT'})
+  };
+
+  // 5. Função para ocultar / reexibir colunas na v36
+  const alternarColuna = (field) => {
+    const novoEstado = !colunasVisiveis[field];
+    setColunasVisiveis((prev) => ({ ...prev, [field]: novoEstado }));
+
+    // API oficial da v36 para visibilidade de colunas
+    gridRef.current.api.setColumnsVisible([field], novoEstado);
+  };
+
+
+  // 6. Função para incluir uma nova linha vazia no topo
+  const adicionarLinha = () => {
+    const novoId = rowData.length > 0 ? Math.max(...rowData.map((r) => r.id)) + 1 : 1;
+    const novaLinha = { id: novoId, make: 'Tesla', model: 'Novo Modelo', price: 0, electric: false };
+
+    setRowData((prev) => [novaLinha, ...prev]);
+    // FUTURO FASTAPI: Aqui entrará o fetch(..., { método: 'POST'})
+  };
+
+  return (
+    <div style={{ padding: '20px', fontFamily: 'sans-serif' }}>
+      <h2>Planilha Interativa (AG Grid v36)</h2>
+      
+      {/* Barra de ferramentas */}
+      <div style={{
+        marginBottom: '15px',
+        padding: '10px',
+        backgroundColor: '#f4f6f8',
+        color: '#1a1a1a',
+        borderRadius: '6px',
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: '20px',
+        alignItems: 'center'
+      }}>
+        <button
+          onClick={adicionarLinha}
+          style={{ padding: '8px 14px', cursor: 'pointer', fontWeight: 'bold'}}
+        >
+          + Incluir registro
+        </button>
+
+        {/* Controles para ocultar reexibir cclunas */}
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+          <strong>Exibir Colunas</strong>
+          {Object.keys(colunasVisiveis).map((col) => (
+            <label key={col} style={{ cursor: 'pointer', userSelect: 'none'}}>
+              <input 
+                type="checkbox"
+                checked={colunasVisiveis[col]}
+                onChange={() => alternarColuna(col)}
+                style={{ marginRight: '4px' }}
+              />
+              {col}
+            </label>
+            ))}
+        </div>
+      </div>
+
+      {/* Grade de dados com Tema Quartz nativo da v36 */}
+      <div style={{ height: 500, width: '100%' }}>
+        <AgGridReact 
+          ref={gridRef}
+          theme={themeQuartz}
+          rowData={rowData}
+          columnDefs={columnDefs}
+          defaultColDef={defaultColDef}
+          onCellValueChanged={aoEditarCelula}
+          undoRedoCellEditing={true}
+          undoRedoCellEditingLimit={20}
+        />
+      </div>
+    </div>
+  );
+}    
+
+export default App;

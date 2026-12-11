@@ -1,0 +1,233 @@
+import { AgGridReact } from 'ag-grid-react';
+import { ModuleRegistry, AllCommunityModule, themeQuartz } from 'ag-grid-community';
+import { useState, useRef, useMemo } from 'react';
+
+ModuleRegistry.registerModules([AllCommunityModule]);
+
+function App() {
+
+  const gridRef = useRef()
+
+  // Dados iniciais (no próximo passo virão do FastAPI via GET)
+  const [rowData, setRowData] = useState([
+    { id: 1, make: "Tesla", model: "Model Y", price: 64950, electric: true },
+    { id: 2, make: "Ford", model: "F-Series", price: 33850, electric: false},
+    { id: 3, make: "Toyota", model: "Corolla", price: 29600, electric: false},
+  ]);
+
+  // NOVO: Guarda a quantidade de linhas marcadas nos checkboxes
+  const [qtdSelecionados, setQtdSelecionados] = useState(0);
+
+  // Controle de visibiliddde das colunas
+  const [colunasVisiveis, setColunasVisiveis] = useState({
+    id: true,
+    make: true,
+    model: true,
+    price: true,
+    electric: true,
+    acoes: true // Controle para cada linha de ações
+  });
+
+  // 1. EXCLUSÃO INDIVIDUAL (Por botão na linha)
+  const excluirLinha = (idParaRemover) => {
+    if (!window.confirm(`Deseja realmente excluir o registro ID ${idParaRemover}?`)) return;
+
+    setRowData((prev) => prev.filter((item) => item.id !== idParaRemover));
+    // FUTURO FASTAPI: await fetch(`${API_URL}/${idParaRemover}`, {method: 'DELETE}');
+  };
+
+  // 2, EXCLUSÃO EM LOTE (Pelos checkboxes marcados)
+  const excluirSelecionados = () => {
+    const linhasMarcadas = gridRef.current.api.getSelectedRows();
+    if (linhasMarcadas === 0) return;
+    
+    if (!window.confirm(`Excluir ${linhasMarcadas.length} registro(s) marcado(s)?`)) return;
+     
+    const idsParaRemover = new Set(linhasMarcadas.map((linha) => linha.id));
+    setRowData((prev) => prev.filter((item) => !idsParaRemover.has(item.id)));
+    setQtdSelecionados(0);
+    // FUTURO FASTAPI: await fetch(`${API_URL/lote}`, { method: 'DELETE', body: JSON.stringify([...idsParaRemover]) });
+  };
+
+  // 3. Definição das colunas (com tipos nativos da v36 para editores e filtros automáticos)
+  const columnDefs = useMemo(() => [
+    {
+      field: 'id',
+      headerName: 'ID',
+      width: 80,
+      editable: false, // ID não deve ser editável
+      filter: 'agNumberColumnFilter'
+    },
+    {
+      field: 'make',
+      headerName: 'Marca',
+      // Editor estilo dropdown (lista suspensa igual ao Excel)
+      cellEditor: 'agSelectCellEditor',
+      cellEditorParams: {
+        values: ['Tesla', 'Ford', 'Toyota', 'BYD', 'Volkswagen'],
+      },
+    },
+    {
+      field: 'model',
+      headerName: 'Modelo'
+    },
+    {
+      field: 'price',
+      headerName: 'Preço (R$)',
+      cellDataType: 'number', // Ativa automaticamente filtro numérico e teclado numérico
+      valueFormatter: (params) =>
+        params.value != null ? `R$ ${params.value.toLocaleString('pt-BR')}` : '',
+    },
+    {
+      field: 'electric',
+      headerName: 'Elétrico',
+      cellDataType: 'boolean', // Renderiza checkbox nativo para edição e filtro booleano
+      width: 120,
+    },
+    // NOVA COLUNA: Botão de exclusão individual
+    {
+      field: 'acoes',
+      headerName: 'Ações',
+      width: 110,
+      editable: false,
+      filter: false,
+      sortable: false,
+      cellRenderer: (params) => (
+        <button
+          onClick={() => excluirLinha(params.data.id)}
+          style={{
+            backgroundColor: '#dc3545',
+            color: 'white',
+            border: 'none',
+            borderRadius: '4px',
+            padding: '4px 10px',
+            cursor: 'pointer',
+          }}
+        >
+          Excluir
+        </button>
+      ),
+    },
+  ], []);
+
+  // 4. Configurações padrão aplicadas a TODAS as colunas (Edição + filtros estilo Excel)
+  const defaultColDef = useMemo(() => ({
+    flex: 1,
+    minWidth: 120,
+    sortable: true,
+    resizable: true,
+    editable: true, // Duplo click ou ENTER para editar
+    filter: true,   // Ativa ícone de filtro no cabeçalho
+    floatingFilter: true, // Cria a barra de busca rápida logo abaixo do título
+  }), []);
+
+  // 5. Evento disparado ao terminar a edição de qualquer célula
+  const aoEditarCelula = (event) => {
+    console.log('Célula editada:', {
+      id: event.data.id,
+      campo: event.colDef.field,
+      valorAntigo: event.oldValue,
+      valorNovo: event.newValue,
+      linhaCompleta: event.data,
+    });
+    // FUTURO FASTAPI: Aqui entrará o fetch (..., { method: 'PUT'})
+  };
+
+  // 6. Função para ocultar / reexibir colunas na v36
+  const alternarColuna = (field) => {
+    const novoEstado = !colunasVisiveis[field];
+    setColunasVisiveis((prev) => ({ ...prev, [field]: novoEstado }));
+
+    // API oficial da v36 para visibilidade de colunas
+    gridRef.current.api.setColumnsVisible([field], novoEstado);
+  };
+
+
+  // 7. Função para incluir uma nova linha vazia no topo
+  const adicionarLinha = () => {
+    const novoId = rowData.length > 0 ? Math.max(...rowData.map((r) => r.id)) + 1 : 1;
+    const novaLinha = { id: novoId, make: 'Tesla', model: 'Novo Modelo', price: 0, electric: false };
+
+    setRowData((prev) => [novaLinha, ...prev]);
+    // FUTURO FASTAPI: Aqui entrará o fetch(..., { method: 'POST'})
+  };
+
+  return (
+    <div style={{ padding: '20px', fontFamily: 'sans-serif' }}>
+      <h2>Planilha Interativa (AG Grid v36)</h2>
+      
+      {/* Barra de ferramentas */}
+      <div style={{
+        marginBottom: '15px',
+        padding: '10px',
+        backgroundColor: '#f4f6f8',
+        color: '#1a1a1a',
+        borderRadius: '6px',
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: '20px',
+        alignItems: 'center'
+      }}>
+        <button
+          onClick={adicionarLinha}
+          style={{ padding: '8px 14px', cursor: 'pointer', fontWeight: 'bold'}}
+        >
+          + Incluir registro
+        </button>
+
+        {/* NOVO BOTÃO: Só aparece quando há linhas marcadas */}
+        {qtdSelecionados > 0 && (
+           <button
+            onClick={excluirSelecionados}
+            style={{
+              padding: '8px 14px',
+              cursor: 'pointer',
+              fontWeight: 'bold',
+              backgroundColor: '#dc3545',
+              color: 'white',
+              border: 'none',
+              borderRadius: '4px',
+            }}
+          >
+            Excluir Selecionados ({qtdSelecionados})
+          </button>
+        )}
+
+        {/* Controles para ocultar reexibir cclunas */}
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginLeft: 'auto' }}>
+          <strong>Exibir Colunas</strong>
+          {Object.keys(colunasVisiveis).map((col) => (
+            <label key={col} style={{ cursor: 'pointer', userSelect: 'none'}}>
+              <input 
+                type="checkbox"
+                checked={colunasVisiveis[col]}
+                onChange={() => alternarColuna(col)}
+                style={{ marginRight: '4px' }}
+              />
+              {col}
+            </label>
+            ))}
+        </div>
+      </div>
+
+      {/* Grade de dados com Tema Quartz nativo da v36 */}
+      <div style={{ height: 500, width: '100%' }}>
+        <AgGridReact 
+          ref={gridRef}
+          theme={themeQuartz}
+          rowData={rowData}
+          columnDefs={columnDefs}
+          defaultColDef={defaultColDef}
+          onCellValueChanged={aoEditarCelula}
+          undoRedoCellEditing={true}
+          undoRedoCellEditingLimit={20}
+          // NOVO: Ativa checkboxes de seleção múltipla na sintaxe v33+
+          rowSelection={{ mode: 'multiRow'}}
+          onSelectionChanged={(event) => setQtdSelecionados(event.api.getSelectedRows().length)}
+        />
+      </div>
+    </div>
+  );
+}    
+
+export default App;
