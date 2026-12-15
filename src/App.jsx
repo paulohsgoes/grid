@@ -1,11 +1,51 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { AgGridReact } from 'ag-grid-react';
 import { ModuleRegistry, AllCommunityModule, themeQuartz } from 'ag-grid-community';
+import { AG_GRID_LOCALE_PT_BR } from '@ag-grid-community/locale';
 import * as XLSX from 'xlsx';
 
 ModuleRegistry.registerModules([AllCommunityModule]);
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+
+// Ajuste fino de PT (Portugal) para PT-BR (Brasil)
+const localeTextPTBR = {
+  ...AG_GRID_LOCALE_PT_BR,
+  loadingOoo: 'Carregando...',
+  noRowsToShow: 'Nenhuma tarefa encontrada',
+  page: 'Página',
+  more: 'Mais',
+  to: 'a',
+  of: 'de',
+  next: 'Próxima',
+  last: 'Última',
+  first: 'Primeira',
+  previous: 'Anterior',
+  pageSizeSelectorLabel: 'Itens por página:',
+  filterOoo: 'Filtrar...',
+  applyFilter: 'Aplicar',
+  resetFilter: 'Limpar',
+  clearFilter: 'Limpar',
+  contains: 'Contém',
+  notContains: 'Não contém',
+  equals: 'Igual a',
+  notEqual: 'Diferente de',
+  startsWith: 'Começa com',
+  endsWith: 'Termina com',
+  blank: 'Em branco',
+  notBlank: 'Preenchido',
+  andCondition: 'E',
+  orCondition: 'OU',
+};
+
+// Mapeamento visual PT-BR <-> Valores do Banco PostgreSQL
+const STATUS_LABELS = {
+  draft: 'Rascunho',
+  todo: 'A Fazer',
+  doing: 'Em Andamento',
+  done: 'Concluído',
+  trash: 'Lixeira',
+};
 
 function App() {
   const gridRef = useRef();
@@ -105,7 +145,6 @@ function App() {
   const adicionarLinha = async () => {
     if (incluindo) return;
 
-    // Encerra qualquer edição que estivesse aberta antes de criar nova linha
     if (gridRef.current?.api) {
       gridRef.current.api.stopEditing();
     }
@@ -127,7 +166,6 @@ function App() {
 
       if (res.ok) {
         const criada = await res.json();
-        // Marca o ID exato para ser focado assim que o AG Grid terminar de renderizar
         novoRegistroIdRef.current = String(criada.id);
         setRowData((prev) => [criada, ...prev]);
         mostrarToast('Tarefa criada! Digite o título.', 'sucesso');
@@ -149,7 +187,6 @@ function App() {
     const rowNode = params.api.getRowNode(idAlvo);
     if (!rowNode || rowNode.rowIndex === null || rowNode.rowIndex === undefined) return;
 
-    // Limpa o alvo para não disparar novamente em outras atualizações
     novoRegistroIdRef.current = null;
 
     const pageSize = params.api.paginationGetPageSize();
@@ -253,7 +290,9 @@ function App() {
       {
         field: 'state',
         headerName: 'Status',
-        width: 140,
+        width: 150,
+        valueFormatter: (params) => STATUS_LABELS[params.value] || params.value,
+        filterValueGetter: (params) => STATUS_LABELS[params.data?.state] || params.data?.state,
         cellEditor: 'agSelectCellEditor',
         cellEditorParams: {
           values: ['draft', 'todo', 'doing', 'done', 'trash'],
@@ -334,23 +373,24 @@ function App() {
 
   const exportarCSV = () => {
     const colunasParaExportar = obterColunasExportaveis().map((c) => c.field);
-    gridRef.current.api.exportarCSV({
+
+    gridRef.current.api.exportDataAsCsv({
       fileName: 'tarefas_filtradas.csv',
       columnKeys: colunasParaExportar,
     });
-
     mostrarToast('Arquivo CSV exportado.', 'info');
   };
 
   const exportarExcel = () => {
     const colunasVisiveis = obterColunasExportaveis();
     const linhasParaExportar = [];
-
     gridRef.current.api.forEachNodeAfterFilterAndSort((node) => {
       if (node.data) {
         const linhaFormatada = {};
         colunasVisiveis.forEach((col) => {
-          linhaFormatada[col.headerName] = node.data[col.field];
+          const valorBruto = node.data[col.field];
+          linhaFormatada[col.headerName] =
+            col.field === 'state' ? STATUS_LABELS[valorBruto] || valorBruto : valorBruto;
         });
         linhasParaExportar.push(linhaFormatada);
       }
@@ -631,11 +671,12 @@ function App() {
         </div>
       </div>
 
-      {/* Grade responsiva com Paginação Automática e ID estável */}
+      {/* Grade responsiva com Paginação Automática, ID estável e Localização PT-BR */}
       <div style={{ height: 'calc(100vh - 180px)', minHeight: '400px', width: '100%' }}>
         <AgGridReact
           ref={gridRef}
           theme={themeQuartz}
+          localeText={localeTextPTBR}
           rowData={rowData}
           getRowId={(params) => String(params.data.id)}
           columnDefs={columnDefs}

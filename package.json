@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@ag-grid-community/locale": "^37.0.0",
     "ag-grid-community": "^36.3.0",
     "ag-grid-react": "^36.3.0",
     "react": "^18.3.1",
