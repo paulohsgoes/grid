@@ -19,6 +19,7 @@ const OPCOES_STATUS = [
   'Aguardando relato',
   'Em diligência',
   'Votado',
+  'Aguardando Votação',
   'Outros',
   'Extinto',
   'Aguardando relato Plenário CEP-CAU/RJ',
@@ -80,6 +81,7 @@ const OPCOES_RELATOR = [
 const BADGE_STATUS_PROCESSO = {
   'Aguardando distribuição': { bg: '#fff3cd', color: '#856404', border: '#ffeeba' },
   'Aguardando relato': { bg: '#cfe2ff', color: '#084298', border: '#b6d4fe' },
+  'Aguardando votação': { bg: '#cff4fc', color: '#055160', border: '#b6effb' },
   'Aguardando relato Plenário CEP-CAU/RJ': { bg: '#e0cffc', color: '#3d0a91', border: '#c5b3e6' },
   'Em diligência': { bg: '#ffe5d0', color: '#984c0c', border: '#fecba1' },
   'Aguardando diligência': { bg: '#ffe5d0', color: '#984c0c', border: '#fecba1' },
