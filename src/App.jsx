@@ -8,38 +8,90 @@ ModuleRegistry.registerModules([AllCommunityModule]);
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
-// Ajuste fino de PT (Portugal) para PT-BR (Brasil)
 const localeTextPTBR = {
   ...AG_GRID_LOCALE_PT_BR,
-  loadingOoo: 'Carregando...',
-  noRowsToShow: 'Nenhuma tarefa encontrada',
-  page: 'Página',
-  more: 'Mais',
-  to: 'a',
-  of: 'de',
-  next: 'Próxima',
-  last: 'Última',
-  first: 'Primeira',
-  previous: 'Anterior',
-  pageSizeSelectorLabel: 'Itens por página:',
-  filterOoo: 'Filtrar...',
-  applyFilter: 'Aplicar',
-  resetFilter: 'Limpar',
-  clearFilter: 'Limpar',
-  contains: 'Contém',
-  notContains: 'Não contém',
-  equals: 'Igual a',
-  notEqual: 'Diferente de',
-  startsWith: 'Começa com',
-  endsWith: 'Termina com',
-  blank: 'Em branco',
-  notBlank: 'Preenchido',
-  andCondition: 'E',
-  orCondition: 'OU',
+  noRowsToShow: 'Nenhum registro encontrado',
 };
 
-// Mapeamento visual PT-BR <-> Valores do Banco PostgreSQL
-const STATUS_LABELS = {
+// Opções exatas dos Enums do Backend (Processos)
+const OPCOES_STATUS = [
+  'Aguardando distribuição',
+  'Aguardando relato',
+  'Em diligência',
+  'Votado',
+  'Outros',
+  'Extinto',
+  'Aguardando relato Plenário CEP-CAU/RJ',
+  'Aguardando diligência',
+  'Devolvido à GERFIS',
+  'Regularizado antes da distribuição',
+];
+
+const OPCOES_ORIGEM = ['GERFIS', 'GERTEC'];
+
+const OPCOES_ASSUNTO = [
+  'Consulta',
+  'AI à revelia',
+  'AI com defesa',
+  'Contestação de exigência em CAT',
+  'Sugestão de processo ético de ofício',
+  'RDA',
+  'Sui Generis',
+];
+
+const OPCOES_INFRACAO = [
+  'Ausência de RRT',
+  'Exercício Ilegal',
+  'Ausência de registro de PJ no CAU',
+  'Ausência de registro de PJ no CAU e no CREA',
+  'Ausência de responsável técnico pela empresa',
+  'Ausência de responsável técnico pela atividade',
+  'Uso indevido da designação arquitetura e/ou urbanismo',
+  'Obstrução de fiscalização',
+  'Sonegação de informações',
+  'Descumprimento de piso salarial',
+  'Ausência de responsável técnico para atividade R198',
+  'Exercício ilegal da profissão PJ R198',
+  'Exercício ilegal da profissão PF R198',
+  'Ausência ou Utilização Irregular de Placa',
+  'Reserva Técnica',
+  'Exercício irregular da profissão',
+  'Publicidade em desacordo com o registro da atividade',
+  'Omissão de responsável técnico em publicação',
+  'RRT registrado em desacordo',
+  'Não se aplica',
+];
+
+const OPCOES_RESOLUCAO = ['22', '198'];
+
+const OPCOES_RELATOR = [
+  '',
+  'Saad',
+  'Teresa',
+  'Jam',
+  'Alexia',
+  'Marllon',
+  'Renata',
+  'Millena',
+  'Vivianne',
+];
+
+// Cores das Badges de Status (Processos CEP)
+const BADGE_STATUS_PROCESSO = {
+  'Aguardando distribuição': { bg: '#fff3cd', color: '#856404', border: '#ffeeba' },
+  'Aguardando relato': { bg: '#cfe2ff', color: '#084298', border: '#b6d4fe' },
+  'Aguardando relato Plenário CEP-CAU/RJ': { bg: '#e0cffc', color: '#3d0a91', border: '#c5b3e6' },
+  'Em diligência': { bg: '#ffe5d0', color: '#984c0c', border: '#fecba1' },
+  'Aguardando diligência': { bg: '#ffe5d0', color: '#984c0c', border: '#fecba1' },
+  Votado: { bg: '#d1e7dd', color: '#0f5132', border: '#badbcc' },
+  'Regularizado antes da distribuição': { bg: '#d1e7dd', color: '#0f5132', border: '#badbcc' },
+  'Devolvido à GERFIS': { bg: '#e2e3e5', color: '#41464b', border: '#d3d6d8' },
+  Extinto: { bg: '#f8d7da', color: '#842029', border: '#f5c2c7' },
+  Outros: { bg: '#f8f9fa', color: '#495057', border: '#dee2e6' },
+};
+
+// Mapeamento visual para o módulo legado de Tarefas (Todos)
+const TODO_STATUS_LABELS = {
   draft: 'Rascunho',
   todo: 'A Fazer',
   doing: 'Em Andamento',
@@ -47,17 +99,39 @@ const STATUS_LABELS = {
   trash: 'Lixeira',
 };
 
+// Formata ISO (YYYY-MM-DD) para exibição PT-BR (DD/MM/YYYY)
+const formatarDataBR = (valor) => {
+  if (!valor) return '';
+  const str = String(valor).slice(0, 10);
+  const partes = str.split('-');
+  if (partes.length === 3) {
+    return `${partes[2]}/${partes[1]}/${partes[0]}`;
+  }
+  return str;
+};
+
+// Converte entrada DD/MM/YYYY ou YYYY-MM-DD para ISO (YYYY-MM-DD) antes de enviar ao FastAPI
+const normalizarDataParaAPI = (valor) => {
+  if (!valor || String(valor).trim() === '') return null;
+  const texto = String(valor).trim();
+  const matchBR = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (matchBR) {
+    return `${matchBR[3]}-${matchBR[2]}-${matchBR[1]}`;
+  }
+  return texto;
+};
 function App() {
   const gridRef = useRef();
   const novoRegistroIdRef = useRef(null);
 
-  // Estado de autenticação
   const [token, setToken] = useState(() => localStorage.getItem('fastzero_token') || '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [erroLogin, setErroLogin] = useState('');
 
-  // Estados da planilha e UX
+  // Seletor de módulo: 'processos' (principal) ou 'todos'
+  const [moduloAtivo, setModuloAtivo] = useState('processos');
+
   const [rowData, setRowData] = useState([]);
   const [qtdSelecionados, setQtdSelecionados] = useState(0);
   const [menuColunasAberto, setMenuColunasAberto] = useState(false);
@@ -81,7 +155,7 @@ function App() {
     Authorization: `Bearer ${token}`,
   });
 
-  // 1. LOGIN
+  // LOGIN
   const fazerLogin = async (e) => {
     e.preventDefault();
     setErroLogin('');
@@ -116,12 +190,15 @@ function App() {
     setRowData([]);
   };
 
-  // 2. CARREGAR REGISTROS
-  const carregarTodos = async () => {
+  // CARREGAR DADOS (Processos ou Tarefas)
+  const carregarDados = async () => {
     if (!token) return;
 
+    const endpoint = moduloAtivo === 'processos' ? '/processos/?limit=1000' : '/todos/?limit=500';
+    const chaveLista = moduloAtivo === 'processos' ? 'processos' : 'todos';
+
     try {
-      const res = await fetch(`${API_URL}/todos/?limit=100`, {
+      const res = await fetch(`${API_URL}${endpoint}`, {
         headers: authHeaders(false),
       });
 
@@ -131,17 +208,18 @@ function App() {
       }
 
       const data = await res.json();
-      setRowData(data.todos || []);
+      setRowData(data[chaveLista] || []);
+      setQtdSelecionados(0);
     } catch (err) {
-      mostrarToast('Não foi possível carregar as tarefas do servidor.', 'erro');
+      mostrarToast('Não foi possível carregar os registros do servidor.', 'erro');
     }
   };
 
   useEffect(() => {
-    carregarTodos();
-  }, [token]);
+    carregarDados();
+  }, [token, moduloAtivo]);
 
-  // 3. INCLUIR NOVO REGISTRO
+  // INCLUIR NOVO REGISTRO
   const adicionarLinha = async () => {
     if (incluindo) return;
 
@@ -151,113 +229,158 @@ function App() {
 
     setIncluindo(true);
 
-    const novaTarefa = {
-      title: 'Nova Tarefa',
-      description: 'Clique duplo para editar descrição',
-      state: 'todo',
-    };
+    const hojeISO = new Date().toISOString().slice(0, 10);
+    const endpoint = moduloAtivo === 'processos' ? '/processos/' : '/todos/';
+    const payload =
+      moduloAtivo === 'processos'
+        ? {
+            processo: 'NOVO-PROCESSO',
+            inicio: hojeISO,
+            status: 'Aguardando distribuição',
+            origem: 'GERFIS',
+            assunto: 'AI à revelia',
+            infracao: 'Não se aplica',
+            resolucao: '22',
+            interessado: '',
+            local: '',
+          }
+        : {
+            title: 'Nova Tarefa',
+            description: 'Clique duplo para editar descrição',
+            state: 'todo',
+          };
 
     try {
-      const res = await fetch(`${API_URL}/todos/`, {
+      const res = await fetch(`${API_URL}${endpoint}`, {
         method: 'POST',
         headers: authHeaders(true),
-        body: JSON.stringify(novaTarefa),
+        body: JSON.stringify(payload),
       });
 
       if (res.ok) {
         const criada = await res.json();
         novoRegistroIdRef.current = String(criada.id);
         setRowData((prev) => [criada, ...prev]);
-        mostrarToast('Tarefa criada! Digite o título.', 'sucesso');
+        mostrarToast(
+          moduloAtivo === 'processos'
+            ? 'Processo criado! Digite o número do processo.'
+            : 'Tarefa criada! Digite o título.',
+          'sucesso'
+        );
       } else {
-        mostrarToast(`Erro ao criar tarefa (Status: ${res.status}).`, 'erro');
+        mostrarToast(`Erro ao criar registro (Status: ${res.status}).`, 'erro');
       }
     } catch (err) {
-      mostrarToast('Falha de rede ao tentar criar tarefa.', 'erro');
+      mostrarToast('Falha de rede ao tentar criar registro.', 'erro');
     } finally {
       setIncluindo(false);
     }
   };
 
-  // Foca na linha recém-criada respeitando ordenação e paginação atuais
-  const aoAtualizarDadosGrid = useCallback((params) => {
-    const idAlvo = novoRegistroIdRef.current;
-    if (!idAlvo) return;
+  // Foca na linha recém-criada respeitando ordenação e paginação
+  const aoAtualizarDadosGrid = useCallback(
+    (params) => {
+      atualizarListaColunas();
+      const idAlvo = novoRegistroIdRef.current;
+      if (!idAlvo) return;
 
-    const rowNode = params.api.getRowNode(idAlvo);
-    if (!rowNode || rowNode.rowIndex === null || rowNode.rowIndex === undefined) return;
+      const rowNode = params.api.getRowNode(idAlvo);
+      if (!rowNode || rowNode.rowIndex === null || rowNode.rowIndex === undefined) return;
 
-    novoRegistroIdRef.current = null;
+      novoRegistroIdRef.current = null;
+      const colInicial = moduloAtivo === 'processos' ? 'processo' : 'title';
 
-    const pageSize = params.api.paginationGetPageSize();
-    const paginaDoRegistro = Math.floor(rowNode.rowIndex / pageSize);
+      const pageSize = params.api.paginationGetPageSize();
+      const paginaDoRegistro = Math.floor(rowNode.rowIndex / pageSize);
 
-    params.api.paginationGoToPage(paginaDoRegistro);
-    params.api.ensureIndexVisible(rowNode.rowIndex);
-    params.api.setFocusedCell(rowNode.rowIndex, 'title');
-    params.api.startEditingCell({
-      rowIndex: rowNode.rowIndex,
-      colKey: 'title',
-    });
-  }, []);
+      params.api.paginationGoToPage(paginaDoRegistro);
+      params.api.ensureIndexVisible(rowNode.rowIndex);
+      params.api.setFocusedCell(rowNode.rowIndex, colInicial);
+      params.api.startEditingCell({
+        rowIndex: rowNode.rowIndex,
+        colKey: colInicial,
+      });
+    },
+    [moduloAtivo]
+  );
 
-  // 4. EDITAR CÉLULA INLINE (PATCH)
+  // EDITAR CÉLULA INLINE (PATCH)
   const aoEditarCelula = async (event) => {
     if (event.oldValue === event.newValue) return;
 
     const campo = event.colDef.field;
     const { id } = event.data;
+    const camposData = new Set(['inicio', 'encaminhamento', 'designacao', 'ddeliberacao']);
+
+    let valorEnviar = event.newValue;
+    if (camposData.has(campo)) {
+      valorEnviar = normalizarDataParaAPI(event.newValue);
+    }
+
+    const endpoint =
+      moduloAtivo === 'processos' ? `/processos/${id}` : `/todos/${id}`;
 
     try {
-      const res = await fetch(`${API_URL}/todos/${id}`, {
+      const res = await fetch(`${API_URL}${endpoint}`, {
         method: 'PATCH',
         headers: authHeaders(true),
-        body: JSON.stringify({ [campo]: event.newValue }),
+        body: JSON.stringify({ [campo]: valorEnviar }),
       });
 
       if (!res.ok) {
         throw new Error('Falha no servidor');
       }
+
+      const atualizado = await res.json();
+      if (camposData.has(campo)) {
+        event.data[campo] = atualizado[campo];
+        event.api.refreshCells({ rowNodes: [event.node], force: true });
+      }
       mostrarToast('Alteração salva.', 'sucesso');
     } catch (err) {
-      mostrarToast('Erro ao salvar edição no banco de dados. Valor restaurado.', 'erro');
+      mostrarToast('Erro ao salvar no banco (verifique formato de data DD/MM/AAAA).', 'erro');
       event.data[campo] = event.oldValue;
       event.api.refreshCells({ rowNodes: [event.node], force: true });
     }
   };
 
-  // 5. EXCLUIR INDIVIDUAL
+  // EXCLUIR INDIVIDUAL
   const excluirLinha = async (idParaRemover) => {
-    if (!window.confirm(`Excluir tarefa ${idParaRemover}?`)) return;
+    if (!window.confirm(`Excluir registro #${idParaRemover}?`)) return;
+
+    const endpoint =
+      moduloAtivo === 'processos' ? `/processos/${idParaRemover}` : `/todos/${idParaRemover}`;
 
     try {
-      const res = await fetch(`${API_URL}/todos/${idParaRemover}`, {
+      const res = await fetch(`${API_URL}${endpoint}`, {
         method: 'DELETE',
         headers: authHeaders(false),
       });
 
       if (res.ok) {
         setRowData((prev) => prev.filter((item) => item.id !== idParaRemover));
-        mostrarToast(`Tarefa #${idParaRemover} excluída.`, 'sucesso');
+        mostrarToast(`Registro #${idParaRemover} excluído.`, 'sucesso');
       } else {
         mostrarToast(`Erro ao excluir no servidor! Status: ${res.status}`, 'erro');
       }
     } catch (err) {
-      mostrarToast('Erro de conexão ao excluir tarefa.', 'erro');
+      mostrarToast('Erro de conexão ao excluir registro.', 'erro');
     }
   };
 
-  // 6. EXCLUIR EM LOTE
+  // EXCLUIR EM LOTE
   const excluirSelecionados = async () => {
     const linhasMarcadas = gridRef.current.api.getSelectedRows();
     if (linhasMarcadas.length === 0) return;
 
-    if (!window.confirm(`Excluir ${linhasMarcadas.length} tarefa(s) selecionada(s)?`)) return;
+    if (!window.confirm(`Excluir ${linhasMarcadas.length} registro(s) selecionado(s)?`)) return;
+
+    const baseEndpoint = moduloAtivo === 'processos' ? '/processos' : '/todos';
 
     try {
       await Promise.all(
         linhasMarcadas.map((linha) =>
-          fetch(`${API_URL}/todos/${linha.id}`, {
+          fetch(`${API_URL}${baseEndpoint}/${linha.id}`, {
             method: 'DELETE',
             headers: authHeaders(false),
           })
@@ -267,68 +390,210 @@ function App() {
       const idsRemovidos = new Set(linhasMarcadas.map((l) => l.id));
       setRowData((prev) => prev.filter((item) => !idsRemovidos.has(item.id)));
       setQtdSelecionados(0);
-      mostrarToast(`${linhasMarcadas.length} tarefa(s) excluída(s) com sucesso.`, 'sucesso');
+      mostrarToast(`${linhasMarcadas.length} registro(s) excluído(s).`, 'sucesso');
     } catch (err) {
-      mostrarToast('Erro ao excluir tarefas em lote.', 'erro');
+      mostrarToast('Erro ao excluir registros em lote.', 'erro');
     }
   };
 
-  // Definição das colunas
-  const columnDefs = useMemo(
-    () => [
+  // DEFINIÇÃO DAS COLUNAS (PROCESSOS vs TAREFAS)
+  const columnDefs = useMemo(() => {
+    const colAcoes = {
+      field: 'acoes',
+      headerName: 'AÇÕES',
+      width: 105,
+      pinned: 'right',
+      editable: false,
+      filter: false,
+      sortable: false,
+      cellRenderer: (params) => (
+        <button
+          onClick={() => excluirLinha(params.data.id)}
+          style={{
+            backgroundColor: '#dc3545',
+            color: 'white',
+            border: 'none',
+            borderRadius: '4px',
+            padding: '4px 10px',
+            cursor: 'pointer',
+          }}
+        >
+          Excluir
+        </button>
+      ),
+    };
+
+    if (moduloAtivo === 'todos') {
+      return [
+        {
+          field: 'id',
+          headerName: 'ID',
+          width: 80,
+          pinned: 'left',
+          editable: false,
+          sort: 'desc',
+          filter: 'agNumberColumnFilter',
+        },
+        { field: 'title', headerName: 'TÍTULO', minWidth: 220 },
+        { field: 'description', headerName: 'DESCRIÇÃO', minWidth: 350, flex: 1 },
+        {
+          field: 'state',
+          headerName: 'STATUS',
+          width: 150,
+          valueFormatter: (params) => TODO_STATUS_LABELS[params.value] || params.value,
+          filterValueGetter: (params) =>
+            TODO_STATUS_LABELS[params.data?.state] || params.data?.state,
+          cellEditor: 'agSelectCellEditor',
+          cellEditorParams: {
+            values: ['draft', 'todo', 'doing', 'done', 'trash'],
+          },
+        },
+        colAcoes,
+      ];
+    }
+
+    return [
       {
         field: 'id',
         headerName: 'ID',
-        width: 80,
+        width: 75,
         pinned: 'left',
         editable: false,
         sort: 'desc',
         filter: 'agNumberColumnFilter',
       },
-      { field: 'title', headerName: 'Título', minWidth: 220 },
-      { field: 'description', headerName: 'Descrição', minWidth: 350, flex: 1 },
       {
-        field: 'state',
-        headerName: 'Status',
-        width: 150,
-        valueFormatter: (params) => STATUS_LABELS[params.value] || params.value,
-        filterValueGetter: (params) => STATUS_LABELS[params.data?.state] || params.data?.state,
+        field: 'processo',
+        headerName: 'N. PROCESSO',
+        width: 155,
+        pinned: 'left',
+      },
+      {
+        field: 'inicio',
+        headerName: 'INÍCIO',
+        width: 125,
+        valueFormatter: (params) => formatarDataBR(params.value),
+      },
+      {
+        field: 'encaminhamento',
+        headerName: 'DATA DE ENC.',
+        width: 130,
+        valueFormatter: (params) => formatarDataBR(params.value),
+      },
+      {
+        field: 'status',
+        headerName: 'STATUS',
+        width: 240,
         cellEditor: 'agSelectCellEditor',
-        cellEditorParams: {
-          values: ['draft', 'todo', 'doing', 'done', 'trash'],
+        cellEditorParams: { values: OPCOES_STATUS },
+        cellRenderer: (params) => {
+          const val = params.value || '';
+          const estilo = BADGE_STATUS_PROCESSO[val] || BADGE_STATUS_PROCESSO.Outros;
+          return (
+            <span
+              style={{
+                backgroundColor: estilo.bg,
+                color: estilo.color,
+                borderWidth: '1px',
+                borderStyle: 'solid',
+                borderColor: estilo.border,
+                padding: '2px 8px',
+                borderRadius: '12px',
+                fontSize: '12px',
+                fontWeight: '600',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {val}
+            </span>
+          );
         },
       },
       {
-        field: 'acoes',
-        headerName: 'Ações',
-        width: 110,
-        pinned: 'right',
-        editable: false,
-        filter: false,
-        sortable: false,
-        cellRenderer: (params) => (
-          <button
-            onClick={() => excluirLinha(params.data.id)}
-            style={{
-              backgroundColor: '#dc3545',
-              color: 'white',
-              border: 'none',
-              borderRadius: '4px',
-              padding: '4px 10px',
-              cursor: 'pointer',
-            }}
-          >
-            Excluir
-          </button>
-        ),
+        field: 'origem',
+        headerName: 'ORIGEM',
+        width: 115,
+        cellEditor: 'agSelectCellEditor',
+        cellEditorParams: { values: OPCOES_ORIGEM },
       },
-    ],
-    [token]
-  );
+      {
+        field: 'assunto',
+        headerName: 'ASSUNTO',
+        width: 220,
+        cellEditor: 'agSelectCellEditor',
+        cellEditorParams: { values: OPCOES_ASSUNTO },
+      },
+      {
+        field: 'infracao',
+        headerName: 'INFRAÇÃO',
+        width: 280,
+        cellEditor: 'agSelectCellEditor',
+        cellEditorParams: { values: OPCOES_INFRACAO },
+      },
+      {
+        field: 'resolucao',
+        headerName: 'RESOLUÇÃO',
+        width: 120,
+        cellEditor: 'agSelectCellEditor',
+        cellEditorParams: { values: OPCOES_RESOLUCAO },
+      },
+      {
+        field: 'interessado',
+        headerName: 'INTERESSADO(A)',
+        minWidth: 240,
+      },
+      {
+        field: 'local',
+        headerName: 'LOCAL',
+        width: 160,
+      },
+      {
+        field: 'relator',
+        headerName: 'RELATOR(A)',
+        width: 135,
+        cellEditor: 'agSelectCellEditor',
+        cellEditorParams: { values: OPCOES_RELATOR },
+      },
+      {
+        field: 'designacao',
+        headerName: 'DESIGNAÇÃO',
+        width: 130,
+        valueFormatter: (params) => formatarDataBR(params.value),
+      },
+      {
+        field: 'decisao',
+        headerName: 'DECISÃO CEP',
+        minWidth: 220,
+      },
+      {
+        field: 'ndeliberacao',
+        headerName: 'N. DELIBERAÇÃO',
+        width: 155,
+      },
+      {
+        field: 'ddeliberacao',
+        headerName: 'DATA DELIB.',
+        width: 130,
+        valueFormatter: (params) => formatarDataBR(params.value),
+      },
+      {
+        field: 'sei',
+        headerName: 'SEI',
+        width: 175,
+      },
+      {
+        field: 'oficio',
+        headerName: 'OFÍCIO',
+        width: 155,
+      },
+      colAcoes,
+    ];
+  }, [token, moduloAtivo]);
 
   const defaultColDef = useMemo(
     () => ({
       sortable: true,
+      sortingOrder: ['asc', 'desc'],
       resizable: true,
       editable: true,
       filter: true,
@@ -373,9 +638,11 @@ function App() {
 
   const exportarCSV = () => {
     const colunasParaExportar = obterColunasExportaveis().map((c) => c.field);
+    const nomeArquivo =
+      moduloAtivo === 'processos' ? 'processos_cep_filtrados.csv' : 'tarefas_filtradas.csv';
 
     gridRef.current.api.exportDataAsCsv({
-      fileName: 'tarefas_filtradas.csv',
+      fileName: nomeArquivo,
       columnKeys: colunasParaExportar,
     });
     mostrarToast('Arquivo CSV exportado.', 'info');
@@ -384,13 +651,20 @@ function App() {
   const exportarExcel = () => {
     const colunasVisiveis = obterColunasExportaveis();
     const linhasParaExportar = [];
+    const camposData = new Set(['inicio', 'encaminhamento', 'designacao', 'ddeliberacao']);
+
     gridRef.current.api.forEachNodeAfterFilterAndSort((node) => {
       if (node.data) {
         const linhaFormatada = {};
         colunasVisiveis.forEach((col) => {
           const valorBruto = node.data[col.field];
-          linhaFormatada[col.headerName] =
-            col.field === 'state' ? STATUS_LABELS[valorBruto] || valorBruto : valorBruto;
+          if (moduloAtivo === 'todos' && col.field === 'state') {
+            linhaFormatada[col.headerName] = TODO_STATUS_LABELS[valorBruto] || valorBruto;
+          } else if (camposData.has(col.field)) {
+            linhaFormatada[col.headerName] = formatarDataBR(valorBruto);
+          } else {
+            linhaFormatada[col.headerName] = valorBruto ?? '';
+          }
         });
         linhasParaExportar.push(linhaFormatada);
       }
@@ -403,8 +677,12 @@ function App() {
 
     const worksheet = XLSX.utils.json_to_sheet(linhasParaExportar);
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Tarefas');
-    XLSX.writeFile(workbook, 'tarefas_filtradas.xlsx');
+    const nomeAba = moduloAtivo === 'processos' ? 'Processos CEP' : 'Tarefas';
+    const nomeArquivo =
+      moduloAtivo === 'processos' ? 'processos_cep_filtrados.xlsx' : 'tarefas_filtradas.xlsx';
+
+    XLSX.utils.book_append_sheet(workbook, worksheet, nomeAba);
+    XLSX.writeFile(workbook, nomeArquivo);
     mostrarToast('Planilha Excel exportada.', 'info');
   };
 
@@ -483,8 +761,58 @@ function App() {
         </div>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>Minhas Tarefas (PostgreSQL + AG Grid)</h2>
+      {/* Cabeçalho com Seletor de Módulo */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '10px',
+          marginBottom: '10px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+          <h2 style={{ margin: 0 }}>
+            {moduloAtivo === 'processos'
+              ? 'Controle de Processos — CEP-CAU/RJ'
+              : 'Minhas Tarefas'}
+          </h2>
+
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button
+              type="button"
+              onClick={() => setModuloAtivo('processos')}
+              style={{
+                padding: '6px 12px',
+                cursor: 'pointer',
+                borderRadius: '4px',
+                border: '1px solid #0d6efd',
+                backgroundColor: moduloAtivo === 'processos' ? '#0d6efd' : '#ffffff',
+                color: moduloAtivo === 'processos' ? '#ffffff' : '#0d6efd',
+                fontWeight: 'bold',
+              }}
+            >
+              Processos CEP
+            </button>
+            <button
+              type="button"
+              onClick={() => setModuloAtivo('todos')}
+              style={{
+                padding: '6px 12px',
+                cursor: 'pointer',
+                borderRadius: '4px',
+                border: '1px solid #6c757d',
+                backgroundColor: moduloAtivo === 'todos' ? '#6c757d' : '#ffffff',
+                color: moduloAtivo === 'todos' ? '#ffffff' : '#6c757d',
+                fontWeight: 'bold',
+              }}
+            >
+              Tarefas
+            </button>
+          </div>
+        </div>
+
         <button onClick={sair} style={{ padding: '6px 12px', cursor: 'pointer' }}>
           Sair
         </button>
@@ -514,7 +842,11 @@ function App() {
             opacity: incluindo ? 0.7 : 1,
           }}
         >
-          {incluindo ? 'Salvando...' : '+ Incluir Tarefa'}
+          {incluindo
+            ? 'Salvando...'
+            : moduloAtivo === 'processos'
+              ? '+ Incluir Processo'
+              : '+ Incluir Tarefa'}
         </button>
 
         <button
@@ -586,7 +918,7 @@ function App() {
                 position: 'absolute',
                 right: 0,
                 top: '42px',
-                width: '250px',
+                width: '260px',
                 backgroundColor: '#ffffff',
                 border: '1px solid #ccc',
                 borderRadius: '6px',
@@ -636,7 +968,7 @@ function App() {
 
               <div
                 style={{
-                  maxHeight: '200px',
+                  maxHeight: '240px',
                   overflowY: 'auto',
                   display: 'flex',
                   flexDirection: 'column',
@@ -671,9 +1003,10 @@ function App() {
         </div>
       </div>
 
-      {/* Grade responsiva com Paginação Automática, ID estável e Localização PT-BR */}
-      <div style={{ height: 'calc(100vh - 180px)', minHeight: '400px', width: '100%' }}>
+      {/* Grade de dados */}
+      <div style={{ height: 'calc(100vh - 190px)', minHeight: '400px', width: '100%' }}>
         <AgGridReact
+          key={moduloAtivo}
           ref={gridRef}
           theme={themeQuartz}
           localeText={localeTextPTBR}
