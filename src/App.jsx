@@ -70,11 +70,18 @@ const OPCOES_RELATOR = [
   'Saad',
   'Teresa',
   'Jam',
+  'Júnia',
   'Alexia',
   'Marllon',
   'Renata',
   'Millena',
   'Vivianne',
+  'Rogério Caderman',
+  'Sofia Eder',
+  'Paulo Tadeu',
+  'Tayane Nogueira',
+  'Gabriella Facciolli',
+  'Katia Farah',
 ];
 
 // Cores das Badges de Status (Processos CEP)
@@ -196,7 +203,11 @@ function App() {
   const carregarDados = async () => {
     if (!token) return;
 
-    const endpoint = moduloAtivo === 'processos' ? '/processos/?limit=1000' : '/todos/?limit=500';
+    // Limpa a grade imediatamente ao trocar de aba para não misturar colunas/dados
+    setRowData([]);
+    setQtdSelecionados(0);
+
+    const endpoint = moduloAtivo === 'processos' ? '/processos/?limit=1000' : '/todos/?limit=100';
     const chaveLista = moduloAtivo === 'processos' ? 'processos' : 'todos';
 
     try {
@@ -206,6 +217,11 @@ function App() {
 
       if (res.status === 401) {
         sair();
+        return;
+      }
+
+      if (!res.ok) {
+        mostrarToast(`Erro ao carregar registros (Status: ${res.status}).`, 'erro');
         return;
       }
 
