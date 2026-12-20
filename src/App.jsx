@@ -356,7 +356,7 @@ function App() {
       }
       mostrarToast('Alteração salva.', 'sucesso');
     } catch (err) {
-      mostrarToast('Erro ao salvar no banco (verifique formato de data DD/MM/AAAA).', 'erro');
+      mostrarToast('Erro ao salvar no banco (verifique o valor informado ou aguarde o servidor).', 'erro');
       event.data[campo] = event.oldValue;
       event.api.refreshCells({ rowNodes: [event.node], force: true });
     }
