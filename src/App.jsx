@@ -82,6 +82,7 @@ const OPCOES_RELATOR = [
   'Tayane Nogueira',
   'Gabriella Facciolli',
   'Katia Farah',
+  'Sandra Sayão',
 ];
 
 // Cores das Badges de Status (Processos CEP)
