@@ -159,6 +159,15 @@ function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  // Wake-up ping inicial + keep-alive a cada 10 minutos enquanto a aba estiver aberta
+  useEffect(() => {
+    const pingServidor = () => fetch(`${API_URL}/`).catch(() => {});
+    pingServidor(); // Acorda imediatamente ao abrir a página
+
+    const intervalo = setInterval(pingServidor, 10 * 60 * 1000);
+    return () => clearInterval(intervalo); // Limpa o timer se fechar o componente
+  }, []);
+
   const authHeaders = (json = true) => ({
     ...(json ? { 'Content-Type': 'application/json' } : {}),
     Authorization: `Bearer ${token}`,
